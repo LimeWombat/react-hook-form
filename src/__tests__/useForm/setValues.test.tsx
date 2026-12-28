@@ -45,6 +45,86 @@ describe('setValues', () => {
     expect(result.current.formState.touchedFields).toEqual({ email: true });
   });
 
+  it.each([false, true])(
+    'touch unregistered values when shouldTouch is set (mounted sibling: %s)',
+    async (mountedSibling) => {
+      const { result } = renderHook(() => {
+        const methods = useForm({
+          defaultValues: { firstStep: 'before', nextStep: 'before' },
+        });
+        if (mountedSibling) methods.register('firstStep');
+        methods.formState.touchedFields;
+        return methods;
+      });
+
+      await act(async () => {
+        result.current.setValues(
+          { firstStep: 'before', nextStep: 'after' },
+          { shouldTouch: true },
+        );
+      });
+
+      expect(result.current.formState.touchedFields).toEqual({
+        firstStep: true,
+        nextStep: true,
+      });
+      expect(result.current.getFieldState('nextStep').isTouched).toBe(true);
+    },
+  );
+
+  it('touch nested registered and unregistered values with shouldTouch', async () => {
+    const { result } = renderHook(() => {
+      const methods = useForm({
+        defaultValues: { user: { name: 'before', email: 'before' } },
+      });
+      methods.register('user.name');
+      methods.formState.touchedFields;
+      return methods;
+    });
+
+    await act(async () => {
+      result.current.setValues(
+        { user: { name: 'after', email: 'after' } },
+        { shouldTouch: true },
+      );
+    });
+
+    expect(result.current.formState.touchedFields).toEqual({
+      user: { name: true, email: true },
+    });
+    expect(result.current.formState.dirtyFields).toEqual({});
+    expect(result.current.getFieldState('user.name').isTouched).toBe(true);
+    expect(result.current.getFieldState('user.email').isTouched).toBe(true);
+  });
+
+  it('touch nested registered and unregistered values with shouldDirty and shouldTouch', async () => {
+    const { result } = renderHook(() => {
+      const methods = useForm({
+        defaultValues: { user: { name: 'before', email: 'before' } },
+      });
+      methods.register('user.name');
+      methods.formState.touchedFields;
+      methods.formState.dirtyFields;
+      return methods;
+    });
+
+    await act(async () => {
+      result.current.setValues(
+        { user: { name: 'after', email: 'after' } },
+        { shouldDirty: true, shouldTouch: true },
+      );
+    });
+
+    expect(result.current.formState.touchedFields).toEqual({
+      user: { name: true, email: true },
+    });
+    expect(result.current.formState.dirtyFields).toEqual({
+      user: { name: true, email: true },
+    });
+    expect(result.current.getFieldState('user.name').isTouched).toBe(true);
+    expect(result.current.getFieldState('user.email').isTouched).toBe(true);
+  });
+
   it('update dirty state for unchanged values when shouldDirty is enabled', async () => {
     const { result } = renderHook(() =>
       useForm({ defaultValues: { email: '' } }),

@@ -1584,9 +1584,45 @@ export function createFormControl<
         }
       }
 
-      if (options.shouldDirty && _isTracked('isDirty', 'dirtyFields')) {
+      if (options.shouldDirty || options.shouldTouch) {
+        const shouldTrackDirty =
+          options.shouldDirty && _isTracked('isDirty', 'dirtyFields');
+
+        const touchNestedFields = (name: InternalFieldName, value: unknown) => {
+          if (_names.mount.has(name) || _names.array.has(name)) {
+            return;
+          }
+
+          if (isObject(value) && !isEmptyObject(value)) {
+            for (const key of Object.keys(value)) {
+              touchNestedFields(
+                `${name}.${key}` as InternalFieldName,
+                (value as Record<string, unknown>)[key],
+              );
+            }
+            return;
+          }
+
+          updateTouchAndDirty(name, value, true);
+        };
+
         for (const name of Object.keys(updatedFormValues)) {
-          updateTouchAndDirty(name, _formValues[name], false, true);
+          if (_names.mount.has(name)) {
+            continue;
+          }
+
+          const value = _formValues[name];
+          const shouldTouch = options.shouldTouch && !_names.array.has(name);
+
+          if (shouldTouch && isObject(value) && !isEmptyObject(value)) {
+            options.shouldDirty &&
+              updateTouchAndDirty(name, value, false, true);
+            touchNestedFields(name, value);
+          } else if (shouldTouch) {
+            updateTouchAndDirty(name, value, true, options.shouldDirty);
+          } else if (shouldTrackDirty) {
+            updateTouchAndDirty(name, value, false, true);
+          }
         }
       }
 
